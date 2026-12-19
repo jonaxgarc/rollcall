@@ -42,7 +42,11 @@ async function upload(
   picture: Blob,
   progress: (percent: number) => void,
 ) {
-  const session = check(await db.auth.getSession()).session;
+  const {
+    data: { session },
+    error,
+  } = await db.auth.getSession();
+  if (error) throw error;
   if (!session) throw Error("Please sign in again.");
   const base = process.env.NEXT_PUBLIC_SUPABASE_URL!.replace(/\/$/, "");
   await new Promise<void>((resolve, reject) => {
@@ -92,7 +96,10 @@ const backend = {
       throw Error(
         "Could not confirm the save. Refresh your profile before trying again.",
       );
-    return result;
+    return {
+      updated: result.data?.length === 1,
+      message: result.error?.message,
+    };
   },
   async remove(path: string) {
     const removed = check(await storage.remove([path]));
@@ -115,10 +122,10 @@ export async function saveAvatar(
     await api.upload(next, picture, progress);
   }
   const result = await api.link(uid, previous, next);
-  if (result.error || result.data?.length !== 1) {
+  if (!result.updated) {
     if (next) await api.remove(next);
     throw Error(
-      result.error?.message || "Your profile changed. Refresh and try again.",
+      result.message || "Your profile changed. Refresh and try again.",
     );
   }
   let warning = "";

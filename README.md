@@ -11,9 +11,19 @@ npm.cmd ci
 Copy-Item .env.example .env.local
 ```
 
+### Add profile pictures to an existing project
+
+Use only `supabase/migrations/add_profile_avatars.sql` for this upgrade. Do not rerun `supabase/schema.sql` on an existing project. No additional keys are needed.
+
+1. Confirm the target project and backup. Check that the avatars bucket and profiles.avatar_path column do not already exist. Review custom storage.objects policies for broad grants across buckets.
+2. In SQL Editor run the complete migration once, including BEGIN and COMMIT. It adds a nullable field, index, private bucket and policies in one transaction. Existing accounts start with initials. If an existing object conflicts, investigate the conflict before retrying. Do not drop existing data.
+3. Verify that avatars is private with a 5,000,000 byte limit and JPEG-only storage. The browser accepts JPG, PNG and WebP up to 5 MB and exports a square 512 px JPEG. Transparent pixels become white.
+4. Run `npm.cmd run dev` with the existing Supabase settings for a migrated test project. At /profile choose the camera, select a photo, drag or adjust sliders, save and reload. Replace and remove the image. Check that old files disappear from Storage. Verify avatar visibility using two group members and an unrelated account.
+5. Signed links issued by the app last five minutes. Previously issued URLs or downloaded copies may outlive membership. Storage and profile changes are separate requests. Interrupted operations can leave unlinked objects. Reconcile these through the Storage API after verifying they are no longer referenced. The client decodes and re-encodes images. Direct API requests can bypass client checks, so add trusted content validation for untrusted uploads.
+
 ### Configure a fresh Supabase project
 
-1. Create a project at https://supabase.com/dashboard and choose its region. Before registering any users, open SQL Editor, create a query, paste the entire contents of supabase/schema.sql and run once as the project owner. This initial migration assumes a fresh project and installs the profile trigger for future signups.
+1. Create a project at https://supabase.com/dashboard and choose its region. Before registering any users, open SQL Editor, create a query, paste the entire contents of supabase/schema.sql and run once as the project owner. This initial migration assumes a fresh project and installs the profile trigger for future signups. Then apply the profile picture migration above.
 2. Under Storage, verify memories is private with a 52428800 byte limit. The project's global limit must also permit 50 MiB. Leave the bucket private.
 3. In Authentication, enable email/password signups and email confirmation. Set minimum password length to at least eight. Under URL Configuration set Site URL to http://localhost:3000 and add http://localhost:3000/** to redirect URLs. Use the standard confirmation URL in the confirmation template so it preserves the destination. Configure transactional SMTP before external use.
 4. From Connect or API settings copy the project URL and publishable key into .env.local. Only these two browser-visible settings are used.
@@ -75,4 +85,3 @@ Media, comments and reactions use composite foreign keys to prevent cross-group 
 - JPEG, PNG, WebP, MP4, MOV and WebM are supported up to 50 MiB per file. Playback depends on browser codecs. Album ZIP download is limited to 250 MiB of originals. Gallery previews fetch originals on demand. Add thumbnails, video transcoding, resumable uploads and pagination for larger deployments.
 - Storage enforces MIME declarations and byte limits. Client signature checks can be bypassed. Before broad public release add trusted server-side decoding, malware scanning, quotas and rate limits. Use only trusted exports. Storage and SQL operations cannot commit together. Interrupted uploads, concurrent album deletions and failed requests can leave missing or orphaned objects. Add reconciliation and durable job recovery.
 - Validate against a real SWSH export, test hosted Auth, RLS and Storage with two accounts, and establish backups and restore drills covering both database and media before relying on this as an archive.
-
