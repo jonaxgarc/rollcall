@@ -31,6 +31,7 @@ export type Row = {
   mime: string;
   code: string;
   body: string;
+  avatar_path?: string | null;
   display_name: string;
   media_id: string;
 };

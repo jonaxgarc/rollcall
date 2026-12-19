@@ -1,3 +1,4 @@
+import { Avatar, AvatarEditor } from "./Avatar";
 import {
   Plus,
   Users,
@@ -49,6 +50,15 @@ export default function Workspace({
   const { groups, profiles, albums, group_members, invite_links, media } = data;
   const person = (id: string) =>
     profiles.find((p) => p.user_id === id)?.display_name || "Former member";
+  const identity = (id: string) => (
+    <span className="identity">
+      <Avatar
+        name={person(id)}
+        path={profiles.find((p) => p.user_id === id)?.avatar_path}
+      />
+      <span>{person(id)}</span>
+    </span>
+  );
   const group = groups.find((x) => x.id === g),
     admin = group?.owner === uid,
     url = "/groups/" + g;
@@ -68,7 +78,12 @@ export default function Workspace({
           report("Profile saved");
         }}
       >
-        <span className="avatar">{person(uid).slice(0, 1)}</span>
+        <AvatarEditor
+          key={uid}
+          uid={uid}
+          name={person(uid)}
+          path={profiles.find((p) => p.user_id === uid)?.avatar_path}
+        />
         <h2>Your profile</h2>
         <p>This name appears beside your photos and comments.</p>
         <label>
@@ -80,7 +95,7 @@ export default function Workspace({
             defaultValue={person(uid)}
           />
         </label>
-        <button>Save</button>
+        <button>Save display name</button>
         <button
           className="lite"
           type="button"
@@ -163,7 +178,7 @@ export default function Workspace({
           <UserPlus /> Invite friends
         </a>
         <Gallery
-          {...{ album, admin, uid, person }}
+          {...{ album, admin, uid, person: identity }}
           initial={media.filter((x) => x.album_id === a)}
         />
       </>
@@ -241,7 +256,7 @@ export default function Workspace({
             <h3>Members · {group_members.length}</h3>
             {group_members.map((m) => (
               <div key={m.id} className="member row justify-between">
-                {person(m.user_id)}
+                {identity(m.user_id)}
                 {group.owner === m.user_id
                   ? "Owner"
                   : (admin || uid === m.user_id) && (

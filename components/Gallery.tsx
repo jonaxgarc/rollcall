@@ -81,7 +81,7 @@ export default function Gallery({
   album: Row;
   admin: boolean;
   uid: string;
-  person: (id: string) => string;
+  person: (id: string) => React.ReactNode;
 }) {
   const [files, set] = useState(initial),
     [i, show] = useState(-1),
@@ -252,7 +252,7 @@ function Thread({
 }: {
   m: Row;
   uid: string;
-  person: (id: string) => string;
+  person: (id: string) => React.ReactNode;
 }) {
   const [comments, set] = useState<Row[]>([]),
     [likes, like] = useState<Row[]>([]),
