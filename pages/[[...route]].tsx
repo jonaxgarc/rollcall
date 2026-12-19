@@ -58,16 +58,29 @@ export default function Page() {
           rollcall
         </a>
         {uid ? (
-          <nav>
-            <a href="/dashboard">
+          <nav aria-label="Main">
+            <a
+              aria-current={
+                path === "/dashboard" || path.startsWith("/groups/")
+                  ? "page"
+                  : undefined
+              }
+              href="/dashboard"
+            >
               <House />
               Groups
             </a>
-            <a href="/import">
+            <a
+              aria-current={path === "/import" ? "page" : undefined}
+              href="/import"
+            >
               <Import />
               Import
             </a>
-            <a href="/profile">
+            <a
+              aria-current={path === "/profile" ? "page" : undefined}
+              href="/profile"
+            >
               <User />
               Profile
             </a>
@@ -84,7 +97,7 @@ export default function Page() {
       </header>
       <main>
         {home ? (
-          <Landing />
+          <Landing signedIn={!!uid} />
         ) : pricing ? (
           <Pricing />
         ) : !configured ? (
@@ -119,7 +132,17 @@ function Join({ code }: { code: string }) {
   }, [code]);
   return (
     <article>
-      {error || "Joining group…"} <a href="/dashboard">My groups</a>
+      <div className="empty" role="status">
+        <h2>{error ? "Couldn’t join this group" : "Joining your group…"}</h2>
+        {error && (
+          <>
+            <p>{error}. Ask a member for a fresh invite link.</p>
+            <a className="btn" href="/dashboard">
+              My groups
+            </a>
+          </>
+        )}
+      </div>
     </article>
   );
 }

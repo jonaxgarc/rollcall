@@ -1,3 +1,4 @@
+import { Images, FolderOpen, UploadCloud } from "lucide-react";
 import { useState } from "react";
 import { Item, parse, validate } from "../lib/import";
 import { Row, add, bucket, path, db, check, report } from "../lib/db";
@@ -10,24 +11,33 @@ export default function Upload({
   album?: Row;
   refresh?: () => Promise<void>;
 }) {
+  const [drag, highlight] = useState(false),
+    [error, fail] = useState("");
   const [group, set] = useState(album?.group_id || groups[0]?.id),
     [items, list] = useState<Item[]>([]),
     [busy, lock] = useState(false),
     [results, log] = useState<string[]>([]);
   async function select(files: FileList | null) {
-    if (!files || busy) return;
+    if (!files?.length || busy) return;
+    fail("");
     lock(true);
     list([]);
     log([]);
     try {
       const found = await parse(Array.from(files));
       list(found);
-      if (!found.length) report("No supported media found");
+      if (!found.length)
+        fail(
+          "No supported photos or videos found. Try a different file or folder.",
+        );
+    } catch (e) {
+      fail((e as Error).message);
     } finally {
       lock(false);
     }
   }
   async function start() {
+    fail("");
     lock(true);
     const albums = new Map<string, string>(),
       out: string[] = [];
@@ -78,17 +88,42 @@ export default function Upload({
         );
       await refresh?.();
       report(out.length - failed + " uploaded · " + failed + " failed");
+    } catch (e) {
+      fail((e as Error).message);
     } finally {
       lock(false);
     }
   }
+  const albumCount = album ? 0 : new Set(items.map((x) => x.album)).size;
+  const failed = results.filter((x) => x.startsWith("Failed")).length,
+    done = results.length > 0 && !busy;
   if (!group)
-    return <a href="/groups/new">Create a destination group first →</a>;
+    return (
+      <article className="empty">
+        <h2>Import from SWSH</h2>
+        <p>
+          Create a group for your photos, then return to Import to bring over
+          your albums.
+        </p>
+        <a className="btn" href="/groups/new">
+          Create a group
+        </a>
+      </article>
+    );
   return (
     <article
-      onDragOver={(e) => e.preventDefault()}
+      className={(album ? "uploader" : "importer") + (drag ? " dragging" : "")}
+      onDragOver={(e) => {
+        e.preventDefault();
+        highlight(true);
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node))
+          highlight(false);
+      }}
       onDrop={(e) => {
         e.preventDefault();
+        highlight(false);
         void select(e.dataTransfer.files);
       }}
     >
@@ -96,13 +131,14 @@ export default function Upload({
         <>
           <h2>Import from SWSH</h2>
           <p>
-            Choose your exported ZIP or folder. Each folder path becomes a new
-            album.
+            Already downloaded your photos from SWSH? Pick the group that should
+            see them. Then choose your ZIP file or the folder you unpacked.
+            You’ll review everything before uploading.
           </p>
           <label>
-            Destination group
+            1. Choose a group
             <select
-              disabled={busy}
+              disabled={busy || done}
               value={group}
               onChange={(e) => set(e.target.value)}
             >
@@ -115,9 +151,28 @@ export default function Upload({
           </label>
         </>
       )}
-      <fieldset disabled={busy}>
+      {!album && (
+        <>
+          <h3>2. Find your photos</h3>
+          <p>
+            Each folder becomes a new album. Keep ZIP files under 512 MiB or
+            choose the unpacked folder.
+          </p>
+        </>
+      )}
+      <fieldset className="row" disabled={busy}>
         <label className="btn">
-          {album ? "＋ Add photos or videos" : "Choose ZIP or files"}
+          {album ? (
+            <>
+              <Images />
+              Add photos or videos
+            </>
+          ) : (
+            <>
+              <UploadCloud />
+              Choose ZIP or files
+            </>
+          )}
           <input
             className="sr-only"
             type="file"
@@ -131,43 +186,82 @@ export default function Upload({
         </label>{" "}
         {!album && (
           <label className="btn lite">
+            <FolderOpen />
             Choose folder
             <input
               className="sr-only"
               type="file"
               {...{ webkitdirectory: "" }}
               multiple
-              onChange={(e) => void select(e.target.files)}
+              onChange={(e) => {
+                void select(e.target.files);
+                e.target.value = "";
+              }}
             />
           </label>
         )}
       </fieldset>
       <p>
-        Or drop files here · JPG, PNG, WebP, MP4, MOV, WebM · 50 MiB each. Other
-        formats skipped.
+        <span className="desktop">Or drop files here · </span> JPG, PNG, WebP,
+        MP4, MOV, WebM · 50 MiB each. Other formats skipped.
       </p>
+      {error && <p role="alert">{error}</p>}
       {busy && !items.length && "Reading files…"}
       {!!items.length && (
         <>
-          <div className="max-h-40 overflow-auto">
+          <h3 aria-live="polite">
+            {done
+              ? results.length - failed + " uploaded · " + failed + " failed"
+              : busy
+                ? results.length === items.length
+                  ? "Finishing up…"
+                  : "Uploading " + (results.length + 1) + " of " + items.length
+                : album
+                  ? "Review selection"
+                  : "3. Review " +
+                    albumCount +
+                    (albumCount === 1 ? " new album" : " new albums")}
+          </h3>
+          <div className="queue max-h-40 overflow-auto">
             {items.map((x, i) => (
-              <div key={i}>
+              <div
+                className={results[i]?.startsWith("Failed") ? "failure" : ""}
+                key={i}
+              >
                 {results[i] || x.path + (!album ? " → " + x.album : "")}
               </div>
             ))}
           </div>
-          <progress value={results.length} max={items.length} />{" "}
-          {results.length}/{items.length}{" "}
-          <button disabled={busy || !!results.length} onClick={start}>
-            {busy
-              ? "Uploading…"
-              : results.length
-                ? "Finished"
-                : "Upload " + items.length}
-          </button>
-          {!album && !!results.length && (
-            <a href={"/groups/" + group}> Open group →</a>
+          {busy ? (
+            <>
+              <progress
+                aria-label="Files uploaded"
+                value={results.length}
+                max={items.length}
+              />
+              <p>Keep this tab open while your files upload.</p>
+            </>
+          ) : (
+            <div className="row">
+              {!done && (
+                <button onClick={start}>
+                  <UploadCloud />
+                  Upload {items.length} {items.length === 1 ? "file" : "files"}
+                </button>
+              )}
+              <button
+                className="lite"
+                onClick={() => {
+                  list([]);
+                  log([]);
+                  fail("");
+                }}
+              >
+                {done ? "Done" : "Clear selection"}
+              </button>
+            </div>
           )}
+          {!album && done && <a href={"/groups/" + group}> Open group →</a>}
         </>
       )}
     </article>

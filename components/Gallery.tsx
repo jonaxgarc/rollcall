@@ -1,3 +1,13 @@
+import {
+  Heart,
+  Download,
+  X,
+  ChevronLeft,
+  ChevronRight,
+  Play,
+  Trash2,
+  Images,
+} from "lucide-react";
 import Router from "next/router";
 import { useState, useEffect, useRef } from "react";
 import {
@@ -43,9 +53,17 @@ export function Preview({ file, full = false }: { file: Row; full?: boolean }) {
       {src === "failed" ? (
         "Unavailable"
       ) : !src ? (
-        "Loading…"
+        <span className="pulse" role="status" aria-label="Loading media" />
       ) : file.mime.startsWith("video") ? (
-        <video playsInline muted={!full} controls={full} src={src + "#t=0.1"} />
+        <>
+          {!full && <Play className="play" fill="white" />}
+          <video
+            playsInline
+            muted={!full}
+            controls={full}
+            src={src + "#t=0.1"}
+          />
+        </>
       ) : (
         <img src={src} alt={file.filename} />
       )}
@@ -67,8 +85,12 @@ export default function Gallery({
 }) {
   const [files, set] = useState(initial),
     [i, show] = useState(-1),
-    touch = useRef(0),
+    touch = useRef([0, 0]),
+    dialog = useRef<HTMLDialogElement>(null),
     m = files[i];
+  useEffect(() => {
+    if (m && dialog.current && !dialog.current.open) dialog.current.showModal();
+  }, [m]);
   async function refresh() {
     set(await rows("media", { album_id: album.id }));
   }
@@ -96,28 +118,24 @@ export default function Gallery({
   return (
     <>
       <Upload album={album} refresh={refresh} />
-      {files.length ? (
-        <button className="lite" onClick={() => download(files)}>
-          Download album
-        </button>
-      ) : (
-        <p>Be the first to add a photo.</p>
-      )}
-      {admin && (
-        <button
-          className="lite"
-          onClick={async () => {
-            if (!confirm("Permanently delete the album and all its uploads?"))
-              return;
-            for (const file of files) await erase(file);
-            check(await db.from("albums").delete().eq("id", album.id));
-            await Router.push("/groups/" + album.group_id);
-          }}
-        >
-          Delete album
-        </button>
-      )}
-      <div className="grid grid-cols-3 md:grid-cols-4 gap-1 mt-5">
+      <div className="bar">
+        <h3>
+          {files.length} {files.length === 1 ? "item" : "items"}
+        </h3>
+        {files.length ? (
+          <button className="lite" onClick={() => download(files)}>
+            <Download />
+            Download album
+          </button>
+        ) : (
+          <article className="empty w-full">
+            <Images />
+            <h3>Give this album its first photo</h3>
+            <p>Add a few favorites above or invite friends to contribute.</p>
+          </article>
+        )}
+      </div>
+      <div className="masonry">
         {files.map((file, j) => (
           <button
             key={file.id}
@@ -129,42 +147,86 @@ export default function Gallery({
           </button>
         ))}
       </div>
+      {admin && (
+        <button
+          className="danger"
+          onClick={async () => {
+            if (!confirm("Permanently delete the album and all its uploads?"))
+              return;
+            for (const file of files) await erase(file);
+            check(await db.from("albums").delete().eq("id", album.id));
+            await Router.push("/groups/" + album.group_id);
+          }}
+        >
+          <Trash2 />
+          Delete album
+        </button>
+      )}
       {m && (
-        <div
-          role="dialog"
+        <dialog
+          ref={dialog}
+          onClose={() => show(-1)}
+          aria-label="Media viewer"
           aria-modal="true"
           className="viewer"
           onKeyDown={(e) => {
-            if (e.target instanceof HTMLInputElement) return;
-            if (e.key === "Escape") show(-1);
+            if (
+              e.target instanceof HTMLInputElement ||
+              e.target instanceof HTMLVideoElement
+            )
+              return;
+
             if (e.key === "ArrowLeft") move(-1);
             if (e.key === "ArrowRight") move(1);
           }}
         >
           <div className="row justify-between">
-            <button autoFocus onClick={() => show(-1)}>
-              Close
+            <button
+              aria-label="Close viewer"
+              onClick={() => dialog.current?.close()}
+            >
+              <X />
             </button>
             {i + 1} / {files.length}
             <div>
-              <button onClick={() => move(-1)}>←</button>
-              <button onClick={() => move(1)}>→</button>
+              <button aria-label="Previous" onClick={() => move(-1)}>
+                <ChevronLeft />
+              </button>
+              <button aria-label="Next" onClick={() => move(1)}>
+                <ChevronRight />
+              </button>
             </div>
           </div>
           <div
-            onTouchStart={(e) => (touch.current = e.touches[0].clientX)}
+            onTouchStart={(e) =>
+              (touch.current = [e.touches[0].clientX, e.touches[0].clientY])
+            }
             onTouchEnd={(e) => {
-              const d = touch.current - e.changedTouches[0].clientX;
-              if (Math.abs(d) > 60) move(Math.sign(d));
+              const d = touch.current[0] - e.changedTouches[0].clientX;
+              if (
+                Math.abs(d) >
+                Math.max(
+                  60,
+                  Math.abs(touch.current[1] - e.changedTouches[0].clientY),
+                )
+              )
+                move(Math.sign(d));
             }}
           >
             <Preview key={m.id} file={m} full />
           </div>
           <div className="row">
-            {person(m.user_id)} · {new Date(m.created_at).toLocaleString()}
-            <button onClick={() => download([m])}>Download</button>
+            <div className="mr-auto">
+              <b>{person(m.user_id)}</b>
+              <br />
+              <small>{new Date(m.created_at).toLocaleString()}</small>
+            </div>
+            <button aria-label="Download file" onClick={() => download([m])}>
+              <Download />
+            </button>
             {(admin || uid === m.user_id) && (
               <button
+                aria-label="Delete file"
                 onClick={async () => {
                   if (confirm("Delete upload?")) {
                     await erase(m);
@@ -173,12 +235,12 @@ export default function Gallery({
                   }
                 }}
               >
-                Delete
+                <Trash2 />
               </button>
             )}
           </div>
           <Thread key={m.id} {...{ m, uid, person }} />
-        </div>
+        </dialog>
       )}
     </>
   );
@@ -203,36 +265,41 @@ function Thread({
     base = { group_id: m.group_id, media_id: m.id };
   return (
     <>
-      <button
-        onClick={async () => {
-          if (mine)
-            check(await db.from("reactions").delete().eq("id", mine.id));
-          else await add("reactions", base);
-          reload(version + 1);
-        }}
-      >
-        {mine ? "♥" : "♡"} {likes.length}
-      </button>
-      <form
-        onSubmit={async (e) => {
-          e.preventDefault();
-          const form = e.currentTarget;
-          await add("comments", {
-            ...base,
-            body: String(new FormData(form).get("body")).trim(),
-          });
-          form.reset();
-          reload(version + 1);
-        }}
-      >
-        <input
-          name="body"
-          placeholder="Add a comment"
-          required
-          maxLength={1000}
-        />
-        <button>Post</button>
-      </form>
+      <div className="row discussion">
+        <button
+          aria-label="Like"
+          aria-pressed={!!mine}
+          onClick={async () => {
+            if (mine)
+              check(await db.from("reactions").delete().eq("id", mine.id));
+            else await add("reactions", base);
+            reload(version + 1);
+          }}
+        >
+          <Heart fill={mine ? "currentColor" : "none"} /> {likes.length}
+        </button>
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const form = e.currentTarget;
+            await add("comments", {
+              ...base,
+              body: String(new FormData(form).get("body")).trim(),
+            });
+            form.reset();
+            reload(version + 1);
+          }}
+        >
+          <input
+            name="body"
+            aria-label="Add a comment"
+            placeholder="Add a comment"
+            required
+            maxLength={1000}
+          />
+          <button>Post</button>
+        </form>
+      </div>
       {comments.map((c) => (
         <div key={c.id}>
           <b>{person(c.user_id)}</b> {c.body}{" "}

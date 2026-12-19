@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   ArrowUpRight,
   Import,
@@ -9,47 +10,58 @@ import {
   Layers,
 } from "lucide-react";
 import { db, check, destination } from "../lib/db";
-export function Landing() {
+export function Landing({ signedIn }: { signedIn: boolean }) {
   return (
     <>
-      <section className="hero">
-        <div className="eyebrow">✳ &nbsp; Shared photo albums</div>
-        <h1>
-          Your shared albums
-          <br />
-          don’t have to <em>disappear.</em>
-        </h1>
-        <p>
-          Move your photos into one organized home for your chapter,
-          <br className="hidden md:block" /> club, events, and friends.
-        </p>
-        <div className="row justify-center">
-          <a className="btn" href="/groups/new">
-            Create a Group <ArrowUpRight />
-          </a>
-          <a className="btn lite" href="/import">
-            <Import /> Import From SWSH
-          </a>
+      <div className="intro">
+        <section className="hero">
+          <div className="eyebrow">
+            <Layers size={18} /> Private shared albums
+          </div>
+          <h1>
+            Everyone’s photos.
+            <br />
+            <em>One place.</em>
+          </h1>
+          <p>
+            Collect the whole weekend in one shared album. Friends can join with
+            a link, add their shots, and save their favorites.
+          </p>
+          <div className="row">
+            <a className="btn" href={signedIn ? "/dashboard" : "/groups/new"}>
+              {signedIn ? "My groups" : "Create a group"} <ArrowUpRight />
+            </a>
+            <a className="btn lite" href="/import">
+              <Import /> Import from SWSH
+            </a>
+          </div>
+        </section>
+        <div className="strip">
+          {[
+            "1492684223066-81342ee5ff30",
+            "1529156069898-49953e39b3ac",
+            "1523580494863-6f3031224c94",
+          ].map((id, i) => (
+            <figure key={id}>
+              <img
+                alt={
+                  [
+                    "Outdoor concert",
+                    "Friends together",
+                    "Students gathered in an auditorium",
+                  ][i]
+                }
+                src={"https://images.unsplash.com/photo-" + id + "?w=800"}
+              />
+              <figcaption>
+                {["Spring Fest", "Weekend away", "Campus night"][i]}
+              </figcaption>
+            </figure>
+          ))}
+          <Heart className="sticker" fill="currentColor" aria-hidden="true" />
         </div>
-      </section>
-      <div className="strip">
-        {[
-          "1492684223066-81342ee5ff30",
-          "1529156069898-49953e39b3ac",
-          "1523580494863-6f3031224c94",
-        ].map((id, i) => (
-          <figure key={id}>
-            <img
-              alt=""
-              src={"https://images.unsplash.com/photo-" + id + "?w=800"}
-            />
-            <figcaption>
-              {["Spring Fest", "Weekend away", "Class of ’26"][i]}
-            </figcaption>
-          </figure>
-        ))}
       </div>
-      <section className="grid md:grid-cols-3 gap-5 my-20">
+      <section className="features">
         {[
           [
             Layers,
@@ -113,46 +125,106 @@ export function Pricing() {
   );
 }
 export function Auth({ signup }: { signup: boolean }) {
+  const [pending, wait] = useState(false),
+    [sent, confirmEmail] = useState(false),
+    [error, fail] = useState("");
   const next = destination(
     new URLSearchParams(location.search).get("next") || "",
   );
+  const joining = next.startsWith("/invite/");
+  if (sent)
+    return (
+      <article className="empty" role="status">
+        <h2>Check your email</h2>
+        <p>
+          Follow the confirmation link to{" "}
+          {joining ? "join your group" : "finish creating your account"}.
+        </p>
+        <a href={"/login?next=" + encodeURIComponent(next)}>Log in</a>
+      </article>
+    );
   return (
     <form
       onSubmit={async (e) => {
         e.preventDefault();
-        const f = new FormData(e.currentTarget),
-          credentials = {
-            email: String(f.get("email")).trim(),
-            password: String(f.get("password")),
-          };
-        const data = check(
-          signup
-            ? await db.auth.signUp({
-                ...credentials,
-                options: {
-                  data: { display_name: f.get("name") },
-                  emailRedirectTo: location.origin + next,
-                },
-              })
-            : await db.auth.signInWithPassword(credentials),
-        );
-        if (data.session) location.replace(next);
-        else alert("Check your inbox to confirm your email.");
+        wait(true);
+        fail("");
+        try {
+          const f = new FormData(e.currentTarget),
+            credentials = {
+              email: String(f.get("email")).trim(),
+              password: String(f.get("password")),
+            };
+          const data = check(
+            signup
+              ? await db.auth.signUp({
+                  ...credentials,
+                  options: {
+                    data: { display_name: f.get("name") },
+                    emailRedirectTo: location.origin + next,
+                  },
+                })
+              : await db.auth.signInWithPassword(credentials),
+          );
+          if (data.session) location.replace(next);
+          else confirmEmail(true);
+        } catch (e) {
+          fail((e as Error).message);
+        } finally {
+          wait(false);
+        }
       }}
     >
-      <h2>{signup ? "Create account" : "Welcome back"}</h2>
-      {signup && (
-        <input name="name" required maxLength={80} placeholder="Display name" />
+      {joining && (
+        <span className="eyebrow">
+          <Users /> Group invitation
+        </span>
       )}
-      <input type="email" name="email" required placeholder="Email" />
-      <input
-        type="password"
-        name="password"
-        minLength={8}
-        required
-        placeholder="Password"
-      />
-      <button>{signup ? "Sign up" : "Log in"}</button>
+      <h2>{signup ? "Create account" : "Welcome back"}</h2>
+      <p>
+        {joining
+          ? "Continue to join the group automatically."
+          : signup
+            ? "Start a group, make an album and invite your friends."
+            : "Log in to see your shared albums."}
+      </p>
+      {signup && (
+        <label>
+          Display name
+          <input
+            autoComplete="nickname"
+            name="name"
+            required
+            maxLength={80}
+            placeholder="Your name"
+          />
+        </label>
+      )}
+      <label>
+        Email
+        <input
+          type="email"
+          autoComplete="email"
+          name="email"
+          required
+          placeholder="you@example.com"
+        />
+      </label>
+      <label>
+        Password
+        <input
+          type="password"
+          autoComplete={signup ? "new-password" : "current-password"}
+          name="password"
+          minLength={8}
+          required
+          placeholder="At least 8 characters"
+        />
+      </label>
+      {error && <p role="alert">{error}</p>}
+      <button disabled={pending}>
+        {pending ? "Please wait…" : signup ? "Create account" : "Log in"}
+      </button>
       <a
         href={
           (signup ? "/login" : "/signup") + "?next=" + encodeURIComponent(next)

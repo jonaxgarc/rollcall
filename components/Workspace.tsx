@@ -1,3 +1,12 @@
+import {
+  Plus,
+  Users,
+  Settings,
+  ImagePlus,
+  UserPlus,
+  Copy,
+  Share2,
+} from "lucide-react";
 import Router from "next/router";
 import { useEffect, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
@@ -59,7 +68,9 @@ export default function Workspace({
           report("Profile saved");
         }}
       >
-        <h2>Profile</h2>
+        <span className="avatar">{person(uid).slice(0, 1)}</span>
+        <h2>Your profile</h2>
+        <p>This name appears beside your photos and comments.</p>
         <label>
           Display name
           <input
@@ -84,18 +95,30 @@ export default function Workspace({
       </form>
     );
   if (screen === "import") return <Upload groups={groups} />;
-  if (g === "new") return <Editor title="Create group" />;
+  if (g === "new")
+    return (
+      <>
+        <a href="/dashboard">← My groups</a>
+        <Editor title="Create group" />
+      </>
+    );
   if (!g)
     return (
       <>
-        <h2>My groups</h2>
-        <a className="btn" href="/groups/new">
-          ＋ Create group
-        </a>
+        <div className="bar">
+          <h2>My groups</h2>
+          {!!groups.length && (
+            <a className="btn" href="/groups/new">
+              <Plus />
+              New group
+            </a>
+          )}
+        </div>
         <div className="cards">
           {groups.map((x) => (
             <a key={x.id} href={"/groups/" + x.id}>
               <article>
+                <Cover group={x} />
                 <h3>{x.name}</h3>
                 <p>{x.description}</p>
                 {x.owner === uid ? "Owner" : "Member"} · {date(x)}
@@ -104,7 +127,18 @@ export default function Workspace({
           ))}
         </div>
         {!groups.length && (
-          <p>Create your first group or open an invite link.</p>
+          <article className="empty">
+            <Users />
+            <h3>Who’s in your camera roll?</h3>
+            <p>
+              Create a private group for your friends, chapter or club. Already
+              invited? Open the link your friend sent.
+            </p>
+            <a className="btn" href="/groups/new">
+              <Plus />
+              Create your first group
+            </a>
+          </article>
         )}
       </>
     );
@@ -117,8 +151,17 @@ export default function Workspace({
         <a href={url}>← {group.name}</a>
         <h2>{album.name}</h2>
         <p>
-          {album.description} · {person(album.user_id)} · {date(album)}
+          {album.description && (
+            <>
+              {album.description}
+              <br />
+            </>
+          )}
+          Created by {person(album.user_id)} · {date(album)}
         </p>
+        <a className="invite" href={url + "/settings#invite"}>
+          <UserPlus /> Invite friends
+        </a>
         <Gallery
           {...{ album, admin, uid, person }}
           initial={media.filter((x) => x.album_id === a)}
@@ -131,64 +174,99 @@ export default function Workspace({
     return (
       <>
         <a href={url}>← {group.name}</a>
-        {admin && <Editor title="Save group" group={group} />}
-        <article>
-          <h3>Invite members</h3>
-          <QRCodeSVG value={invite} marginSize={3} />
-          <button
-            onClick={async () => {
-              await navigator.clipboard.writeText(invite);
-              report("Invite copied");
-            }}
-          >
-            Copy invite link
-          </button>
-          {admin && (
-            <button
-              className="lite"
-              onClick={async () => {
-                if (confirm("Disable the old invite?")) {
-                  check(
-                    await db
-                      .from("invite_links")
-                      .update({ code: crypto.randomUUID() })
-                      .eq("group_id", g),
-                  );
-                  location.reload();
-                }
-              }}
-            >
-              New link
-            </button>
-          )}
-        </article>
-        <h3>Members</h3>
-        {group_members.map((m) => (
-          <article key={m.id} className="row justify-between">
-            {person(m.user_id)}
-            {group.owner === m.user_id
-              ? "Owner"
-              : (admin || uid === m.user_id) && (
+        <h2>Group settings</h2>
+        <div className="settings">
+          <div>
+            <article id="invite">
+              <h3>Invite friends</h3>
+              <p>
+                Anyone with this link or QR code can join and see every album in{" "}
+                {group.name}.
+              </p>
+              <QRCodeSVG
+                title="Scan to join"
+                size={164}
+                value={invite}
+                marginSize={3}
+              />
+              <div className="row">
+                {typeof navigator.share === "function" && (
                   <button
                     onClick={async () => {
-                      if (confirm("Remove this membership?")) {
-                        check(
-                          await db
-                            .from("group_members")
-                            .delete()
-                            .eq("id", m.id),
-                        );
-                        location.href = admin
-                          ? url + "/settings"
-                          : "/dashboard";
+                      try {
+                        await navigator.share({
+                          title: group.name,
+                          url: invite,
+                        });
+                      } catch (e) {
+                        if ((e as Error).name !== "AbortError") report(e);
                       }
                     }}
                   >
-                    {admin ? "Remove" : "Leave group"}
+                    <Share2 /> Share
                   </button>
                 )}
+                <button
+                  onClick={async () => {
+                    await navigator.clipboard.writeText(invite);
+                    report("Invite copied");
+                  }}
+                >
+                  <Copy />
+                  Copy invite link
+                </button>
+                {admin && (
+                  <button
+                    className="lite"
+                    onClick={async () => {
+                      if (confirm("Disable the old invite?")) {
+                        check(
+                          await db
+                            .from("invite_links")
+                            .update({ code: crypto.randomUUID() })
+                            .eq("group_id", g),
+                        );
+                        location.reload();
+                      }
+                    }}
+                  >
+                    Replace link
+                  </button>
+                )}
+              </div>
+            </article>
+            {admin && <Editor title="Save group" group={group} />}
+          </div>
+          <article>
+            <h3>Members · {group_members.length}</h3>
+            {group_members.map((m) => (
+              <div key={m.id} className="member row justify-between">
+                {person(m.user_id)}
+                {group.owner === m.user_id
+                  ? "Owner"
+                  : (admin || uid === m.user_id) && (
+                      <button
+                        onClick={async () => {
+                          if (confirm("Remove this membership?")) {
+                            check(
+                              await db
+                                .from("group_members")
+                                .delete()
+                                .eq("id", m.id),
+                            );
+                            location.href = admin
+                              ? url + "/settings"
+                              : "/dashboard";
+                          }
+                        }}
+                      >
+                        {admin ? "Remove" : "Leave group"}
+                      </button>
+                    )}
+              </div>
+            ))}
           </article>
-        ))}
+        </div>
       </>
     );
   return (
@@ -196,22 +274,47 @@ export default function Workspace({
       <a href="/dashboard">← My groups</a>
       <h2>{group.name}</h2>
       <p>
-        {group.description} · {date(group)}
+        {group.description && (
+          <>
+            {group.description}
+            <br />
+          </>
+        )}
+        {group_members.length}{" "}
+        {group_members.length === 1 ? "member" : "members"} · Created{" "}
+        {date(group)}
       </p>
-      <a href={url + "/settings"}>
-        Members ({group_members.length}) · Invite & settings →
-      </a>
-      <details>
-        <summary>＋ Create album</summary>
-        <Editor title="Create album" parent={g} />
-      </details>
+      <div className="row">
+        <a className="btn" href={url + "/settings#invite"}>
+          <UserPlus />
+          Invite friends
+        </a>
+        <a className="btn lite" href={url + "/settings"}>
+          <Settings />
+          Settings
+        </a>
+      </div>
+      <div className="albumBar">
+        <h3>Albums · {albums.length}</h3>
+        <details>
+          <summary>
+            <Plus />
+            New album
+          </summary>
+          <Editor title="Create album" parent={g} />
+        </details>
+      </div>
       <div className="cards">
         {albums.map((x) => {
           const files = media.filter((m) => m.album_id === x.id);
           return (
             <a key={x.id} href={url + "/albums/" + x.id}>
               <article>
-                {files.length > 0 && (
+                {!files.length ? (
+                  <div className="cover">
+                    <ImagePlus />
+                  </div>
+                ) : (
                   <Preview
                     file={
                       files.find((f) => f.mime.startsWith("image")) || files[0]
@@ -225,7 +328,16 @@ export default function Workspace({
           );
         })}
       </div>
-      {!albums.length && <p>No albums yet.</p>}
+      {!albums.length && (
+        <article className="empty">
+          <ImagePlus />
+          <h3>Start with an album</h3>
+          <p>
+            Choose New album above, give it a name like “Spring formal”, then
+            add your first photos.
+          </p>
+        </article>
+      )}
     </>
   );
 }
@@ -275,21 +387,58 @@ function Editor({
           );
       }}
     >
-      <h3>{title}</h3>
-      <input
-        name="name"
-        required
-        maxLength={160}
-        placeholder="Name"
-        defaultValue={group?.name}
-      />
-      <textarea
-        name="description"
-        placeholder="Description"
-        maxLength={1000}
-        defaultValue={group?.description}
-      />
+      <h3>{group ? "Group details" : title}</h3>
+      {!group && !parent && (
+        <p>
+          Only people who join your group can see its albums. You can invite
+          them next.
+        </p>
+      )}
+      <label>
+        {parent ? "Album" : "Group"} name
+        <input
+          name="name"
+          required
+          maxLength={160}
+          placeholder={parent ? "Spring formal" : "Campus photo club"}
+          defaultValue={group?.name}
+        />
+      </label>
+      <label>
+        Description (optional)
+        <textarea
+          name="description"
+          placeholder="Description"
+          maxLength={1000}
+          defaultValue={group?.description}
+        />
+      </label>
       <button>{title}</button>
     </form>
+  );
+}
+
+function Cover({ group }: { group: Row }) {
+  const [photo, set] = useState<Row>();
+  useEffect(() => {
+    let active = true;
+    db.from("media")
+      .select()
+      .eq("group_id", group.id)
+      .like("mime", "image/%")
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (active && data) set(data as Row);
+      });
+    return () => {
+      active = false;
+    };
+  }, [group.id]);
+  return photo ? (
+    <Preview file={photo} />
+  ) : (
+    <div className="cover">{group.name.slice(0, 1)}</div>
   );
 }
